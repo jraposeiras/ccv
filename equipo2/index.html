@@ -93,6 +93,10 @@
   const URL_EQUIPO = "https://www.sport2fit.com/equipo_info/club-de-campo-de-vigo-fd-2026-32079/4158";
   const CLAVE_RESPALDO = "ccv_fd_2026_movil_respaldo_jugadores";
   const CLAVE_PAREJAS = "ccv_fd_2026_movil_parejas";
+  const PROXIES_CORS = [
+  url => `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`,
+  url => `https://corsproxy.io/?${encodeURIComponent(url)}`
+];
 
   const JUGADORES_INICIALES = [
     { "nombre": "Roberto Rodriguez Vazquez", "puntos": 4591 },
@@ -201,31 +205,44 @@
     return extraidos;
   }
 
-  async function intentarActualizarDesdeWeb() {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
+  
+  async function fetchConTimeout(url, ms = 6000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  try {
+    const resp = await fetch(url, { cache: "no-store", signal: controller.signal });
+    clearTimeout(timer);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    return await resp.text();
+  } catch (err) {
+    clearTimeout(timer);
+    throw err;
+  }
+}
 
+async function intentarActualizarDesdeWeb() {
+  const candidatos = [
+    ...PROXIES_CORS.map(fn => fn(URL_EQUIPO)),
+    URL_EQUIPO
+  ];
+
+  for (const destino of candidatos) {
     try {
-      const resp = await fetch(URL_EQUIPO, {
-        cache: "no-store",
-        signal: controller.signal
-      });
-      clearTimeout(timer);
-      if (!resp.ok) return;
-
-      const html = await resp.text();
+      const html = await fetchConTimeout(destino);
       const nuevos = parsearHTMLJugadores(html);
       if (nuevos.length > 0) {
         jugadores = [...nuevos].sort((a, b) => b.puntos - a.puntos);
         guardarRespaldoJugadores();
         refrescarPuntosEnParejas();
         renderTabla();
+        mostrarEstado(`Plantilla actualizada (${jugadores.length} jugadores).`, false);
+        return;
       }
-    } catch (_) {
-      clearTimeout(timer);
-      // Si el navegador bloquea la petición directa o no hay conexión, sigue con los datos de respaldo
-    }
+    } catch (_) {}
   }
+
+  mostrarEstado("Sin acceso directo a Sport2Fit (CORS); usando respaldo local.", true);
+}
 
   function obtenerRepetidos() {
     const conteo = new Map();

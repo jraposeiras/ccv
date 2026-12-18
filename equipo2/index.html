@@ -47,6 +47,7 @@
       border: none; border-radius: 6px; padding: 10px 14px;
       font-weight: 600; cursor: pointer; font-size: 0.9rem;
     }
+    .btn-primary { background: #1e3a8a; color: #fff; }
     .btn-danger { background: #dc2626; color: #fff; }
     .btn-light { background: #fff; color: #1e3a8a; padding: 6px 10px; font-size: 0.85rem; }
 
@@ -74,6 +75,7 @@
       <div id="parejas-container"></div>
 
       <div class="actions">
+        <button class="btn-primary" onclick="intentarActualizarDesdeWeb()">Actualizar web</button>
         <button class="btn-danger" onclick="limpiarTodo()">Limpiar</button>
       </div>
       <div id="estado"></div>
@@ -91,12 +93,12 @@
 
 <script>
   const URL_EQUIPO = "https://www.sport2fit.com/equipo_info/club-de-campo-de-vigo-fd-2026-32079/4158";
-  const CLAVE_RESPALDO = "ccv_fd_2026_movil_respaldo_jugadores";
-  const CLAVE_PAREJAS = "ccv_fd_2026_movil_parejas";
+  const CLAVE_RESPALDO = "ccv_fd_2026_v2_respaldo_jugadores";
+  const CLAVE_PAREJAS = "ccv_fd_2026_v2_parejas";
   const PROXIES_CORS = [
-  url => `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`,
-  url => `https://corsproxy.io/?${encodeURIComponent(url)}`
-];
+    url => `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`,
+    url => `https://corsproxy.io/?${encodeURIComponent(url)}`
+  ];
 
   const JUGADORES_INICIALES = [
     { "nombre": "Roberto Rodriguez Vazquez", "puntos": 4591 },
@@ -205,44 +207,48 @@
     return extraidos;
   }
 
-  
   async function fetchConTimeout(url, ms = 6000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), ms);
-  try {
-    const resp = await fetch(url, { cache: "no-store", signal: controller.signal });
-    clearTimeout(timer);
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-    return await resp.text();
-  } catch (err) {
-    clearTimeout(timer);
-    throw err;
-  }
-}
-
-async function intentarActualizarDesdeWeb() {
-  const candidatos = [
-    ...PROXIES_CORS.map(fn => fn(URL_EQUIPO)),
-    URL_EQUIPO
-  ];
-
-  for (const destino of candidatos) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ms);
     try {
-      const html = await fetchConTimeout(destino);
-      const nuevos = parsearHTMLJugadores(html);
-      if (nuevos.length > 0) {
-        jugadores = [...nuevos].sort((a, b) => b.puntos - a.puntos);
-        guardarRespaldoJugadores();
-        refrescarPuntosEnParejas();
-        renderTabla();
-        mostrarEstado(`Plantilla actualizada (${jugadores.length} jugadores).`, false);
-        return;
-      }
-    } catch (_) {}
+      const resp = await fetch(url, { cache: "no-store", signal: controller.signal });
+      clearTimeout(timer);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      return await resp.text();
+    } catch (err) {
+      clearTimeout(timer);
+      throw err;
+    }
   }
 
-  mostrarEstado("Sin acceso directo a Sport2Fit (CORS); usando respaldo local.", true);
-}
+  async function intentarActualizarDesdeWeb() {
+    mostrarEstado("Consultando Sport2Fit...", false);
+    const candidatos = [
+      ...PROXIES_CORS.map(fn => fn(URL_EQUIPO)),
+      URL_EQUIPO
+    ];
+
+    let ultimoError = "sin respuesta";
+    for (const destino of candidatos) {
+      try {
+        const html = await fetchConTimeout(destino);
+        const nuevos = parsearHTMLJugadores(html);
+        if (nuevos.length > 0) {
+          jugadores = [...nuevos].sort((a, b) => b.puntos - a.puntos);
+          guardarRespaldoJugadores();
+          refrescarPuntosEnParejas();
+          renderTabla();
+          mostrarEstado(`Plantilla actualizada (${jugadores.length} jugadores).`, false);
+          return;
+        }
+        ultimoError = "0 filas en tabla";
+      } catch (err) {
+        ultimoError = err && err.message ? err.message : "error de red/CORS";
+      }
+    }
+
+    mostrarEstado(`Sin acceso a Sport2Fit (${ultimoError}); usando respaldo local.`, true);
+  }
 
   function obtenerRepetidos() {
     const conteo = new Map();

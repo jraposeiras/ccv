@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Club de Campo de Vigo FD 2026</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #f2f4f7; color: #1f2937; }
+    header {
+      background: #1e3a8a; color: #fff; padding: 14px 16px;
+      display: flex; justify-content: space-between; align-items: center;
+      position: sticky; top: 0; z-index: 10;
+    }
+    header h1 { margin: 0; font-size: 1.1rem; }
+    .container { max-width: 540px; margin: 0 auto; padding: 12px; }
+    .card {
+      background: #fff; border-radius: 8px; margin-bottom: 12px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1); overflow: hidden;
+    }
+    .card-header {
+      background: #e5e7eb; padding: 8px 12px; font-weight: 700;
+      display: flex; justify-content: space-between; font-size: 0.95rem;
+    }
+    .slot {
+      padding: 12px; border-top: 1px solid #f0f0f0;
+      display: flex; justify-content: space-between; align-items: center;
+      cursor: pointer;
+    }
+    .slot:hover { background: #f9fafb; }
+    .slot-name.empty { color: #6b7280; font-style: italic; }
+    .slot-pts { font-weight: 700; color: #1e3a8a; min-width: 48px; text-align: right; }
+
+    /* Jugador repetido entre parejas */
+    .slot.duplicate {
+      background: #fef2f2;
+      border-left: 4px solid #dc2626;
+    }
+    .slot.duplicate .slot-name,
+    .slot.duplicate .slot-pts {
+      color: #dc2626;
+      font-weight: 700;
+    }
+
+    .actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+    button {
+      border: none; border-radius: 6px; padding: 10px 14px;
+      font-weight: 600; cursor: pointer; font-size: 0.9rem;
+    }
+    .btn-danger { background: #dc2626; color: #fff; }
+    .btn-light { background: #fff; color: #1e3a8a; padding: 6px 10px; font-size: 0.85rem; }
+
+    /* Vista selector */
+    .hidden { display: none !important; }
+    .player-item {
+      background: #fff; padding: 12px 14px; border-bottom: 1px solid #e5e7eb;
+      display: flex; justify-content: space-between; cursor: pointer;
+    }
+    .player-item:hover { background: #eff6ff; }
+    .player-pts { font-weight: 700; color: #1e3a8a; margin-right: 12px; }
+
+    #estado { font-size: 0.85rem; color: #15803d; margin-top: 8px; min-height: 1.2em; }
+    #estado.aviso { color: #b45309; }
+  </style>
+</head>
+<body>
+
+  <!-- VISTA 1: TABLA DE PAREJAS -->
+  <div id="vista-tabla">
+    <header>
+      <h1>Tabla de jugadores (FD 2026)</h1>
+    </header>
+    <div class="container">
+      <div id="parejas-container"></div>
+
+      <div class="actions">
+        <button class="btn-danger" onclick="limpiarTodo()">Limpiar</button>
+      </div>
+      <div id="estado"></div>
+    </div>
+  </div>
+
+  <!-- VISTA 2: SELECTOR DE JUGADOR -->
+  <div id="vista-selector" class="hidden">
+    <header>
+      <h1>Seleccione un jugador</h1>
+      <button class="btn-light" onclick="cerrarSelector()">VOLVER</button>
+    </header>
+    <div class="container" id="lista-jugadores"></div>
+  </div>
+
+<script>
+  const URL_EQUIPO = "https://www.sport2fit.com/equipo_info/club-de-campo-de-vigo-fd-2026-32079/4158";
+  const CLAVE_RESPALDO = "ccv_fd_2026_movil_respaldo_jugadores";
+  const CLAVE_PAREJAS = "ccv_fd_2026_movil_parejas";
+
+  const JUGADORES_INICIALES = [
+    { "nombre": "Roberto Rodriguez Vazquez", "puntos": 4591 },
+    { "nombre": "Javier Raposeiras Iñarrea", "puntos": 4437 },
+    { "nombre": "Fernando Rey Amado", "puntos": 4211 },
+    { "nombre": "Federico Gonzalez Babe Iglesias", "puntos": 4133 },
+    { "nombre": "Angel Quiros de la Riera", "puntos": 3500 },
+    { "nombre": "Ramon Gonzalez Babe Iglesias", "puntos": 3079 },
+    { "nombre": "Luis Dahl Flethes", "puntos": 2184 },
+    { "nombre": "guillermo perez de oya", "puntos": 1903 },
+    { "nombre": "Pablo Quiros de la Riera", "puntos": 1848 },
+    { "nombre": "Eduardo Núñez García", "puntos": 1384 },
+    { "nombre": "Borja Fernández-Couto Goicoechea", "puntos": 1192 },
+    { "nombre": "Oscar Estevez Martinez", "puntos": 1120 },
+    { "nombre": "David Fernández-Couto Goicoechea", "puntos": 979 },
+    { "nombre": "Pablo Romero Otero", "puntos": 465 },
+    { "nombre": "Iñaki Crespán Pérez", "puntos": 441 },
+    { "nombre": "Jorge González Martínez", "puntos": 431 },
+    { "nombre": "Mauro Fernandez Pedrosa", "puntos": 384 },
+    { "nombre": "Jaime Nuñez Llanos", "puntos": 160 },
+    { "nombre": "Jose Angel Fernández Sedano", "puntos": 0 },
+    { "nombre": "Jorge Santodomingo Berry", "puntos": 0 }
+  ];
+
+  function cargarRespaldo() {
+    try {
+      const guardado = JSON.parse(localStorage.getItem(CLAVE_RESPALDO));
+      if (Array.isArray(guardado) && guardado.length > 0) {
+        return guardado;
+      }
+    } catch (_) {}
+    return JUGADORES_INICIALES;
+  }
+
+  function calcularTotalPareja(par) {
+    const pts1 = par && par[0] ? (Number(par[0].puntos) || 0) : 0;
+    const pts2 = par && par[1] ? (Number(par[1].puntos) || 0) : 0;
+    return pts1 + pts2;
+  }
+
+  function tieneJugadorAsignado(par) {
+    return Boolean((par && par[0] && par[0].nombre) || (par && par[1] && par[1].nombre));
+  }
+
+  function ordenarParejas(listaParejas) {
+    return [...listaParejas].sort((a, b) => {
+      const totalA = calcularTotalPareja(a);
+      const totalB = calcularTotalPareja(b);
+      if (totalB !== totalA) return totalB - totalA;
+
+      const asignadaA = tieneJugadorAsignado(a) ? 1 : 0;
+      const asignadaB = tieneJugadorAsignado(b) ? 1 : 0;
+      return asignadaB - asignadaA;
+    });
+  }
+
+  let jugadores = cargarRespaldo();
+  let parejas = ordenarParejas(
+    JSON.parse(localStorage.getItem(CLAVE_PAREJAS)) || Array.from({ length: 5 }, () => [null, null])
+  );
+  let huecoActivo = null;
+
+  function guardarRespaldoJugadores() {
+    try {
+      localStorage.setItem(CLAVE_RESPALDO, JSON.stringify(jugadores));
+    } catch (_) {}
+  }
+
+  function guardarParejas() {
+    try {
+      localStorage.setItem(CLAVE_PAREJAS, JSON.stringify(parejas));
+    } catch (_) {}
+  }
+
+  function refrescarPuntosEnParejas() {
+    const mapaPuntos = new Map(
+      jugadores.map(j => [j.nombre.trim().toLowerCase(), j])
+    );
+    parejas = parejas.map(par =>
+      par.map(jug => {
+        if (!jug || !jug.nombre) return null;
+        const actualizado = mapaPuntos.get(jug.nombre.trim().toLowerCase());
+        return actualizado ? { nombre: actualizado.nombre, puntos: actualizado.puntos } : jug;
+      })
+    );
+    parejas = ordenarParejas(parejas);
+    guardarParejas();
+  }
+
+  function parsearHTMLJugadores(htmlTexto) {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(htmlTexto, "text/html");
+    const filas = doc.querySelectorAll("tbody tr");
+    const extraidos = [];
+
+    filas.forEach(tr => {
+      const celdas = tr.querySelectorAll("td");
+      if (celdas.length >= 2) {
+        const nombre = celdas[0].textContent.trim();
+        const puntos = parseInt(celdas[1].textContent.replace(/[^\d-]/g, ""), 10) || 0;
+        if (nombre && !nombre.toLowerCase().startsWith("club de campo de vigo")) {
+          extraidos.push({ nombre, puntos });
+        }
+      }
+    });
+    return extraidos;
+  }
+
+  async function intentarActualizarDesdeWeb() {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+
+    try {
+      const resp = await fetch(URL_EQUIPO, {
+        cache: "no-store",
+        signal: controller.signal
+      });
+      clearTimeout(timer);
+      if (!resp.ok) return;
+
+      const html = await resp.text();
+      const nuevos = parsearHTMLJugadores(html);
+      if (nuevos.length > 0) {
+        jugadores = [...nuevos].sort((a, b) => b.puntos - a.puntos);
+        guardarRespaldoJugadores();
+        refrescarPuntosEnParejas();
+        renderTabla();
+      }
+    } catch (_) {
+      clearTimeout(timer);
+      // Si el navegador bloquea la petición directa o no hay conexión, sigue con los datos de respaldo
+    }
+  }
+
+  function obtenerRepetidos() {
+    const conteo = new Map();
+    parejas.forEach(par => {
+      par.forEach(jug => {
+        if (jug && jug.nombre) {
+          const clave = jug.nombre.trim().toLowerCase();
+          conteo.set(clave, (conteo.get(clave) || 0) + 1);
+        }
+      });
+    });
+    const repetidos = new Set();
+    conteo.forEach((cantidad, clave) => {
+      if (cantidad > 1) repetidos.add(clave);
+    });
+    return repetidos;
+  }
+
+  function renderTabla() {
+    parejas = ordenarParejas(parejas);
+    const cont = document.getElementById("parejas-container");
+    const repetidos = obtenerRepetidos();
+
+    cont.innerHTML = "";
+
+    parejas.forEach((par, pIdx) => {
+      const total = calcularTotalPareja(par);
+
+      const card = document.createElement("div");
+      card.className = "card";
+      card.innerHTML = `
+        <div class="card-header">
+          <span>Pareja ${pIdx + 1} (${total})</span>
+        </div>
+        ${[0, 1].map(jIdx => {
+          const jug = par[jIdx];
+          const esRepetido = jug && jug.nombre && repetidos.has(jug.nombre.trim().toLowerCase());
+
+          return `
+            <div class="slot ${esRepetido ? 'duplicate' : ''}" onclick="abrirSelector(${pIdx}, ${jIdx})">
+              <span class="slot-name ${jug ? '' : 'empty'}">${jug ? jug.nombre : 'Seleccione jugador'}</span>
+              <span class="slot-pts">${jug ? jug.puntos : ''}</span>
+            </div>
+          `;
+        }).join("")}
+      `;
+      cont.appendChild(card);
+    });
+  }
+
+  function abrirSelector(pIdx, jIdx) {
+    huecoActivo = { pIdx, jIdx };
+    const lista = document.getElementById("lista-jugadores");
+    lista.innerHTML = "";
+
+    const vaciar = document.createElement("div");
+    vaciar.className = "player-item";
+    vaciar.innerHTML = `<span style="color:#dc2626;">-- Quitar jugador --</span>`;
+    vaciar.onclick = () => seleccionarJugador(null);
+    lista.appendChild(vaciar);
+
+    const ordenados = [...jugadores].sort((a, b) => b.puntos - a.puntos);
+    ordenados.forEach(j => {
+      const item = document.createElement("div");
+      item.className = "player-item";
+      item.innerHTML = `<span><span class="player-pts">${j.puntos}</span>${j.nombre}</span>`;
+      item.onclick = () => seleccionarJugador(j);
+      lista.appendChild(item);
+    });
+
+    document.getElementById("vista-tabla").classList.add("hidden");
+    document.getElementById("vista-selector").classList.remove("hidden");
+  }
+
+  function seleccionarJugador(jugador) {
+    if (huecoActivo) {
+      parejas[huecoActivo.pIdx][huecoActivo.jIdx] = jugador;
+      parejas = ordenarParejas(parejas);
+      guardarParejas();
+    }
+    cerrarSelector();
+    renderTabla();
+  }
+
+  function cerrarSelector() {
+    document.getElementById("vista-selector").classList.add("hidden");
+    document.getElementById("vista-tabla").classList.remove("hidden");
+  }
+
+  function limpiarTodo() {
+    parejas = Array.from({ length: 5 }, () => [null, null]);
+    guardarParejas();
+    renderTabla();
+    mostrarEstado("Parejas reiniciadas.", false);
+  }
+
+  let estadoTimer = null;
+  function mostrarEstado(msg, esAviso = false) {
+    const el = document.getElementById("estado");
+    el.textContent = msg;
+    el.className = esAviso ? "aviso" : "";
+    clearTimeout(estadoTimer);
+    estadoTimer = setTimeout(() => {
+      el.textContent = "";
+      el.className = "";
+    }, 4000);
+  }
+
+  renderTabla();
+  intentarActualizarDesdeWeb();
+</script>
+</body>
+</html>
